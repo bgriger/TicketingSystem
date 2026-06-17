@@ -1,10 +1,13 @@
 // Program.cs
+
 using Microsoft.EntityFrameworkCore;
 using TicketingSystem.Data;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using TicketingSystem.Services;
+using TicketingSystem.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,12 +35,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddScoped<AuthService>();
 
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("CanAccessTicket", policy =>
+        policy.Requirements.Add(new TeamMemberRequirement()));
+
+builder.Services.AddScoped<IAuthorizationHandler, TeamMemberHandler>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
+
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+    DbSeeder.Seed(context, authService);
 }
 
 app.UseHttpsRedirection();
