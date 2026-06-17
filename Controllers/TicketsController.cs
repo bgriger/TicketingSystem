@@ -1,0 +1,295 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using TicketingSystem.Data;
+using TicketingSystem.DTOs;
+using TicketingSystem.Models;
+
+namespace TicketingSystem.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class TicketsController : ControllerBase
+{
+    private readonly AppDbContext _context;
+    private readonly IAuthorizationService _authorizationService;
+
+    public TicketsController(AppDbContext context, IAuthorizationService authorizationService)
+    {
+        _context = context;
+        _authorizationService = authorizationService;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateTicket([FromBody] CreateTicketRequest request)
+    {
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        if (!await _context.Categories.AnyAsync(c => c.Id == request.CategoryId))
+            return BadRequest(new { message = "Category not found" });
+
+        var slaPolicy = await _context.SlaPolicies
+            .FirstOrDefaultAsync(s => s.Priority == request.Priority);
+
+        var ticket = new Ticket
+        {
+            OrganizationId = 1,
+            CategoryId = request.CategoryId,
+            RequesterId = userId,
+            Title = request.Title,
+            Description = request.Description,
+            Status = "Open",
+            Priority = request.Priority,
+            SlaDeadline = slaPolicy != null
+                ? DateTime.UtcNow.AddMinutes(slaPolicy.ResolutionTimeMinutes)
+                : null
+        };
+
+        _context.Tickets.Add(ticket);
+        await _context.SaveChangesAsync();
+
+        var category = await _context.Categories.FindAsync(ticket.CategoryId);
+        var requester = await _context.Users.FindAsync(userId);
+
+        return CreatedAtAction(nameof(GetTicket), new { id = ticket.Id }, new TicketResponse
+        {
+            Id = ticket.Id,
+            Title = ticket.Title,
+            Description = ticket.Description,
+            Status = ticket.Status,
+            Priority = ticket.Priority,
+            CategoryId = ticket.CategoryId,
+            CategoryName = category!.Name,
+            RequesterId = ticket.RequesterId,
+            RequesterName = $"{requester!.FirstName} {requester.LastName}",
+            AssignedAgentId = ticket.AssignedAgentId,
+            AssignedAgentName = null,
+            IsEscalated = ticket.IsEscalated,
+            CreatedAt = ticket.CreatedAt,
+            SlaDeadline = ticket.SlaDeadline,
+            ResolvedAt = ticket.ResolvedAt
+        });
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetTicket(int id)
+    {
+        var authResult = await _authorizationService
+            .AuthorizeAsync(User, id, "CanAccessTicket");
+
+        if (!authResult.Succeeded)
+            return Forbid();
+
+        var ticket = await _context.Tickets
+            .Include(t => t.Category)
+            .Include(t => t.Requester)
+            .Include(t => t.AssignedAgent)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (ticket == null) return NotFound();
+
+        return Ok(new TicketResponse
+        {
+            Id = ticket.Id,
+            Title = ticket.Title,
+            Description = ticket.Description,
+            Status = ticket.Status,
+            Priority = ticket.Priority,
+            CategoryId = ticket.CategoryId,
+            CategoryName = ticket.Category.Name,
+            RequesterId = ticket.RequesterId,
+            RequesterName = $"{ticket.Requester.FirstName} {ticket.Requester.LastName}",
+            AssignedAgentId = ticket.AssignedAgentId,
+            AssignedAgentName = ticket.AssignedAgent != null
+                ? $"{ticket.AssignedAgent.FirstName} {ticket.AssignedAgent.LastName}"
+                : null,
+            IsEscalated = ticket.IsEscalated,
+            CreatedAt = ticket.CreatedAt,
+            SlaDeadline = ticket.SlaDeadline,
+            ResolvedAt = ticket.ResolvedAt
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAllTickets()
+    {
+        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+        var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var currentTeamId = User.FindFirst("TeamId")?.Value;
+
+        IQueryable<Ticket> query = _context.Tickets;
+
+        switch (currentRole)
+        {
+            case "Requester":
+                query = query.Where(t => t.RequesterId.ToString() == currentUserId);
+                break;
+            case "Agent":
+                query = query.Where(t => t.AssignedAgentId.ToString() == currentUserId);
+                break;
+            case "TeamLead":
+                var teamCategoryId = await _context.Teams
+                    .Where(t => t.Id.ToString() == currentTeamId)
+                    .Select(t => t.CategoryId)
+                    .FirstOrDefaultAsync();
+                query = query.Where(t => t.CategoryId == teamCategoryId);
+                break;
+        }
+
+        var tickets = await query
+            .Include(t => t.Category)
+            .Include(t => t.Requester)
+            .Include(t => t.AssignedAgent)
+            .Select(t => new TicketResponse
+            {
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                Status = t.Status,
+                Priority = t.Priority,
+                CategoryId = t.CategoryId,
+                CategoryName = t.Category.Name,
+                RequesterId = t.RequesterId,
+                RequesterName = t.Requester.FirstName + " " + t.Requester.LastName,
+                AssignedAgentId = t.AssignedAgentId,
+                AssignedAgentName = t.AssignedAgent != null
+                    ? t.AssignedAgent.FirstName + " " + t.AssignedAgent.LastName
+                    : null,
+                IsEscalated = t.IsEscalated,
+                CreatedAt = t.CreatedAt,
+                SlaDeadline = t.SlaDeadline,
+                ResolvedAt = t.ResolvedAt
+            }).ToListAsync();
+
+        return Ok(tickets);
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Roles = "Agent,TeamLead,Admin")]
+    public async Task<IActionResult> UpdateTicket(int id, [FromBody] UpdateTicketRequest request)
+    {
+        var authResult = await _authorizationService
+            .AuthorizeAsync(User, id, "CanAccessTicket");
+
+        if (!authResult.Succeeded)
+            return Forbid();
+
+        var ticket = await _context.Tickets
+            .Include(t => t.Category)
+            .Include(t => t.Requester)
+            .Include(t => t.AssignedAgent)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (ticket == null) return NotFound();
+
+        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+
+        if (currentRole == "Agent" && request.AssignedAgentId != ticket.AssignedAgentId)
+            return Forbid();
+
+        ticket.Status = request.Status;
+        ticket.Priority = request.Priority;
+        ticket.AssignedAgentId = request.AssignedAgentId;
+
+        if (request.Status == "Resolved" && ticket.ResolvedAt == null)
+            ticket.ResolvedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new TicketResponse
+        {
+            Id = ticket.Id,
+            Title = ticket.Title,
+            Description = ticket.Description,
+            Status = ticket.Status,
+            Priority = ticket.Priority,
+            CategoryId = ticket.CategoryId,
+            CategoryName = ticket.Category.Name,
+            RequesterId = ticket.RequesterId,
+            RequesterName = $"{ticket.Requester.FirstName} {ticket.Requester.LastName}",
+            AssignedAgentId = ticket.AssignedAgentId,
+            AssignedAgentName = ticket.AssignedAgent != null
+                ? $"{ticket.AssignedAgent.FirstName} {ticket.AssignedAgent.LastName}"
+                : null,
+            IsEscalated = ticket.IsEscalated,
+            CreatedAt = ticket.CreatedAt,
+            SlaDeadline = ticket.SlaDeadline,
+            ResolvedAt = ticket.ResolvedAt
+        });
+    }
+
+    [HttpPost("{id}/comments")]
+    public async Task<IActionResult> AddComment(int id, [FromBody] CreateTicketCommentRequest request)
+    {
+        var authResult = await _authorizationService
+            .AuthorizeAsync(User, id, "CanAccessTicket");
+
+        if (!authResult.Succeeded)
+            return Forbid();
+
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound();
+
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+
+        var comment = new TicketComment
+        {
+            TicketId = id,
+            AuthorId = userId,
+            Content = request.Content,
+            IsInternal = currentRole == "Requester" ? false : request.IsInternal
+        };
+
+        _context.TicketComments.Add(comment);
+        await _context.SaveChangesAsync();
+
+        var author = await _context.Users.FindAsync(userId);
+
+        return Created($"api/tickets/{id}/comments", new TicketCommentResponse
+        {
+            Id = comment.Id,
+            TicketId = comment.TicketId,
+            AuthorId = comment.AuthorId,
+            AuthorName = $"{author!.FirstName} {author.LastName}",
+            Content = comment.Content,
+            IsInternal = comment.IsInternal,
+            CreatedAt = comment.CreatedAt
+        });
+    }
+
+    [HttpGet("{id}/comments")]
+    public async Task<IActionResult> GetComments(int id)
+    {
+        var authResult = await _authorizationService
+            .AuthorizeAsync(User, id, "CanAccessTicket");
+
+        if (!authResult.Succeeded)
+            return Forbid();
+
+        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+
+        IQueryable<TicketComment> query = _context.TicketComments
+            .Where(c => c.TicketId == id);
+
+        if (currentRole == "Requester")
+            query = query.Where(c => !c.IsInternal);
+
+        var comments = await query
+            .OrderBy(c => c.CreatedAt)
+            .Select(c => new TicketCommentResponse
+            {
+                Id = c.Id,
+                TicketId = c.TicketId,
+                AuthorId = c.AuthorId,
+                AuthorName = c.Author.FirstName + " " + c.Author.LastName,
+                Content = c.Content,
+                IsInternal = c.IsInternal,
+                CreatedAt = c.CreatedAt
+            }).ToListAsync();
+
+        return Ok(comments);
+    }
+}
