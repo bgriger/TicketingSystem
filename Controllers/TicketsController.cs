@@ -189,9 +189,33 @@ public class TicketsController : ControllerBase
         if (currentRole == "Agent" && request.AssignedAgentId != ticket.AssignedAgentId)
             return Forbid();
 
+        if (request.Priority != ticket.Priority)
+        {
+            ticket.Priority = request.Priority;
+            var slaPolicy = await _context.SlaPolicies
+                .FirstOrDefaultAsync(s => s.Priority == request.Priority);
+            if (slaPolicy != null)
+            {
+                ticket.SlaDeadline = ticket.CreatedAt.AddMinutes(slaPolicy.ResolutionTimeMinutes);
+            }
+        }
+
         ticket.Status = request.Status;
-        ticket.Priority = request.Priority;
         ticket.AssignedAgentId = request.AssignedAgentId;
+
+        if (request.Status == "Resolved" && ticket.ResolvedAt == null)
+        {
+            ticket.ResolvedAt = DateTime.UtcNow;
+            ticket.IsEscalated = false;
+        }
+
+        await _context.SaveChangesAsync();
+
+        if (ticket.AssignedAgentId != null)
+        {
+            await _context.Entry(ticket).Reference(t => t.AssignedAgent).LoadAsync();
+        }
+        
 
         if (request.Status == "Resolved" && ticket.ResolvedAt == null)
             ticket.ResolvedAt = DateTime.UtcNow;

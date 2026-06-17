@@ -139,4 +139,26 @@ public class UsersController : ControllerBase
             TeamId = user.TeamId
         });
     }
+    
+    [HttpGet("by-category/{categoryId}")]
+    [Authorize(Roles = "Agent,TeamLead,Admin")]
+    public async Task<IActionResult> GetUsersByCategory(int categoryId)
+    {
+        var team = await _context.Teams.FirstOrDefaultAsync(t => t.CategoryId == categoryId);
+        if (team == null) return NotFound();
+
+        var users = await _context.Users
+            .Where(u => u.TeamId == team.Id && (u.Role == "Agent" || u.Role == "TeamLead"))
+            .Select(u => new UserResponse
+            {
+                Id = u.Id,
+                FirstName = u.FirstName,
+                LastName = u.LastName,
+                Email = u.Email,
+                Role = u.Role,
+                TeamId = u.TeamId
+            }).ToListAsync();
+
+        return Ok(users);
+    }
 }

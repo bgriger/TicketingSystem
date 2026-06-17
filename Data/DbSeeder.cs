@@ -1,4 +1,5 @@
 // Data/DbSeeder.cs
+
 using TicketingSystem.Models;
 using TicketingSystem.Services;
 
@@ -14,23 +15,20 @@ public static class DbSeeder
         context.Organizations.Add(org);
         context.SaveChanges();
 
-        var category = new Category { OrganizationId = org.Id, Name = "IT" };
-        context.Categories.Add(category);
+        var adminCategory = new Category { OrganizationId = org.Id, Name = "Admin" };
+        var itCategory = new Category { OrganizationId = org.Id, Name = "IT" };
+        context.Categories.AddRange(adminCategory, itCategory);
         context.SaveChanges();
 
-        var team = new Team
-        {
-            OrganizationId = org.Id,
-            Name = "IT Support",
-            CategoryId = category.Id
-        };
-        context.Teams.Add(team);
+        var adminTeam = new Team { OrganizationId = org.Id, Name = "Admin", CategoryId = adminCategory.Id };
+        var itTeam = new Team { OrganizationId = org.Id, Name = "IT Support", CategoryId = itCategory.Id };
+        context.Teams.AddRange(adminTeam, itTeam);
         context.SaveChanges();
 
         var admin = new User
         {
             OrganizationId = org.Id,
-            TeamId = team.Id,
+            TeamId = adminTeam.Id,
             FirstName = "System",
             LastName = "Admin",
             Email = "admin@acme.com",
@@ -40,7 +38,7 @@ public static class DbSeeder
         };
         context.Users.Add(admin);
         context.SaveChanges();
-        
+
         var policies = new List<SlaPolicy>
         {
             new() { OrganizationId = org.Id, Priority = "Critical", ResolutionTimeMinutes = 60 },
