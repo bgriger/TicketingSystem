@@ -40,5 +40,15 @@ public static class DbSeeder
         };
         context.Users.Add(admin);
         context.SaveChanges();
+        
+        var policies = new List<SlaPolicy>
+        {
+            new() { OrganizationId = org.Id, Priority = "Critical", ResolutionTimeMinutes = 60 },
+            new() { OrganizationId = org.Id, Priority = "High", ResolutionTimeMinutes = 240 },
+            new() { OrganizationId = org.Id, Priority = "Medium", ResolutionTimeMinutes = 480 },
+            new() { OrganizationId = org.Id, Priority = "Low", ResolutionTimeMinutes = 1440 }
+        };
+        context.SlaPolicies.AddRange(policies);
+        context.SaveChanges();
     }
 }

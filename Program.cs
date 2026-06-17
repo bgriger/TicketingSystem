@@ -34,6 +34,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddHostedService<SlaEscalationService>();
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CanAccessTicket", policy =>
