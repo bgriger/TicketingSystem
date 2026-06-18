@@ -35,8 +35,12 @@ public class TeamMemberHandler : AuthorizationHandler<TeamMemberRequirement, int
         switch (role)
         {
             case "Requester" when ticket.RequesterId.ToString() == userId:
+                context.Succeed(requirement);
+                break;
             case "Agent" when ticket.AssignedAgentId?.ToString() == userId:
-            case "TeamLead" when ticket.Category != null && teamId != null:
+                context.Succeed(requirement);
+                break;
+            case "TeamLead" when !string.IsNullOrEmpty(teamId):
                 var team = await _context.Teams.FindAsync(int.Parse(teamId));
                 if (team?.CategoryId == ticket.CategoryId)
                     context.Succeed(requirement);

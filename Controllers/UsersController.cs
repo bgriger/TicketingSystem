@@ -76,6 +76,22 @@ public class UsersController : ControllerBase
             temporaryPassword = tempPassword
         });
     }
+    
+    [HttpDelete("{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeactivateUser(int id)
+    {
+        var user = await _context.Users.FindAsync(id);
+        if (user == null) return NotFound();
+
+        if (user.IsSuperAdmin)
+            return Forbid();
+
+        user.IsActive = false;
+        await _context.SaveChangesAsync();
+
+        return NoContent();
+    }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetUser(int id)
@@ -102,7 +118,7 @@ public class UsersController : ControllerBase
         var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
         var currentTeamId = User.FindFirst("TeamId")?.Value;
 
-        IQueryable<User> query = _context.Users;
+        IQueryable<User> query = _context.Users.Where(u => u.IsActive);
 
         if (currentRole == "TeamLead")
             query = query.Where(u => u.TeamId.ToString() == currentTeamId);

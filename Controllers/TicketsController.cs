@@ -203,6 +203,9 @@ public class TicketsController : ControllerBase
         ticket.Status = request.Status;
         ticket.AssignedAgentId = request.AssignedAgentId;
 
+        if (request.AssignedAgentId != null && ticket.Status == "Open")
+            ticket.Status = "Assigned";
+
         if (request.Status == "Resolved" && ticket.ResolvedAt == null)
         {
             ticket.ResolvedAt = DateTime.UtcNow;
@@ -215,7 +218,7 @@ public class TicketsController : ControllerBase
         {
             await _context.Entry(ticket).Reference(t => t.AssignedAgent).LoadAsync();
         }
-        
+
 
         if (request.Status == "Resolved" && ticket.ResolvedAt == null)
             ticket.ResolvedAt = DateTime.UtcNow;

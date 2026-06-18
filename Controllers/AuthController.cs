@@ -28,7 +28,7 @@ public class AuthController : ControllerBase
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Email == request.Email);
 
-        if (user == null || !_authService.VerifyPassword(request.Password, user.PasswordHash))
+        if (user == null || !user.IsActive || !_authService.VerifyPassword(request.Password, user.PasswordHash))
             return Unauthorized(new { message = "Invalid email or password" });
 
         var token = _authService.GenerateToken(user);
@@ -58,6 +58,10 @@ public class AuthController : ControllerBase
             if (!_authService.VerifyPassword(request.CurrentPassword, user.PasswordHash))
                 return BadRequest(new { message = "Current password is incorrect" });
         }
+        
+        var passwordError = _authService.ValidatePassword(request.NewPassword);
+        if (passwordError != null)
+            return BadRequest(new { message = passwordError });
 
         user.PasswordHash = _authService.HashPassword(request.NewPassword);
         user.MustChangePassword = false;
