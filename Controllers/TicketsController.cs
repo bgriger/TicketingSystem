@@ -206,6 +206,9 @@ public class TicketsController : ControllerBase
         if (request.AssignedAgentId != null && ticket.Status == "Open")
             ticket.Status = "Assigned";
 
+        if (request.AssignedAgentId == null && ticket.Status == "Assigned")
+            ticket.Status = "Open";
+
         if (request.Status == "Resolved" && ticket.ResolvedAt == null)
         {
             ticket.ResolvedAt = DateTime.UtcNow;
