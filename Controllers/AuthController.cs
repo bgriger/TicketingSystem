@@ -39,7 +39,7 @@ public class AuthController : ControllerBase
             mustChangePassword = user.MustChangePassword
         });
     }
-    
+
     [HttpPost("change-password")]
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
@@ -50,8 +50,14 @@ public class AuthController : ControllerBase
         if (user == null)
             return NotFound();
 
-        if (!_authService.VerifyPassword(request.CurrentPassword, user.PasswordHash))
-            return BadRequest(new { message = "Current password is incorrect" });
+        if (!user.MustChangePassword)
+        {
+            if (string.IsNullOrEmpty(request.CurrentPassword))
+                return BadRequest(new { message = "Current password is required" });
+
+            if (!_authService.VerifyPassword(request.CurrentPassword, user.PasswordHash))
+                return BadRequest(new { message = "Current password is incorrect" });
+        }
 
         user.PasswordHash = _authService.HashPassword(request.NewPassword);
         user.MustChangePassword = false;

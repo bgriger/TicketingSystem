@@ -43,9 +43,14 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllCategories()
+    public async Task<IActionResult> GetAllCategories([FromQuery] bool? assignableOnly)
     {
-        var categories = await _context.Categories
+        IQueryable<Category> query = _context.Categories;
+
+        if (assignableOnly == true)
+            query = query.Where(c => c.IsAssignable);
+
+        var categories = await query
             .Select(c => new CategoryResponse
             {
                 Id = c.Id,

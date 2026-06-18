@@ -29,6 +29,9 @@ public class UsersController : ControllerBase
     {
         var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
         var currentTeamId = User.FindFirst("TeamId")?.Value;
+        
+        if (request.Role != "Requester" && request.TeamId == null)
+            return BadRequest(new { message = "Team is required for this role" });
 
         if (currentRole == "TeamLead")
         {
@@ -67,7 +70,8 @@ public class UsersController : ControllerBase
                 LastName = user.LastName,
                 Email = user.Email,
                 Role = user.Role,
-                TeamId = user.TeamId
+                TeamId = user.TeamId,
+                IsSuperAdmin = user.IsSuperAdmin
             },
             temporaryPassword = tempPassword
         });
@@ -86,7 +90,8 @@ public class UsersController : ControllerBase
             LastName = user.LastName,
             Email = user.Email,
             Role = user.Role,
-            TeamId = user.TeamId
+            TeamId = user.TeamId,
+            IsSuperAdmin = user.IsSuperAdmin
         });
     }
     
@@ -109,7 +114,8 @@ public class UsersController : ControllerBase
             LastName = u.LastName,
             Email = u.Email,
             Role = u.Role,
-            TeamId = u.TeamId
+            TeamId = u.TeamId,
+            IsSuperAdmin = u.IsSuperAdmin
         }).ToListAsync();
 
         return Ok(users);
@@ -121,6 +127,9 @@ public class UsersController : ControllerBase
     {
         var user = await _context.Users.FindAsync(id);
         if (user == null) return NotFound();
+
+        if (user.IsSuperAdmin)
+            return Forbid();
 
         user.FirstName = request.FirstName;
         user.LastName = request.LastName;
@@ -136,7 +145,8 @@ public class UsersController : ControllerBase
             LastName = user.LastName,
             Email = user.Email,
             Role = user.Role,
-            TeamId = user.TeamId
+            TeamId = user.TeamId,
+            IsSuperAdmin = user.IsSuperAdmin
         });
     }
     
@@ -156,7 +166,8 @@ public class UsersController : ControllerBase
                 LastName = u.LastName,
                 Email = u.Email,
                 Role = u.Role,
-                TeamId = u.TeamId
+                TeamId = u.TeamId,
+                IsSuperAdmin = u.IsSuperAdmin
             }).ToListAsync();
 
         return Ok(users);

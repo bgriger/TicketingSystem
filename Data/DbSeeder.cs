@@ -15,7 +15,7 @@ public static class DbSeeder
         context.Organizations.Add(org);
         context.SaveChanges();
 
-        var adminCategory = new Category { OrganizationId = org.Id, Name = "Admin" };
+        var adminCategory = new Category { OrganizationId = org.Id, Name = "Admin", IsAssignable = false };
         var itCategory = new Category { OrganizationId = org.Id, Name = "IT" };
         context.Categories.AddRange(adminCategory, itCategory);
         context.SaveChanges();
@@ -34,7 +34,8 @@ public static class DbSeeder
             Email = "admin@acme.com",
             PasswordHash = authService.HashPassword("TempPassword123!"),
             Role = "Admin",
-            MustChangePassword = true
+            MustChangePassword = true,
+            IsSuperAdmin = true
         };
         context.Users.Add(admin);
         context.SaveChanges();
