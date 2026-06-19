@@ -51,7 +51,8 @@ public class AuthService
             new Claim("TeamId", user.TeamId?.ToString() ?? ""),
             new Claim("MustChangePassword", user.MustChangePassword.ToString()),
             new Claim("FirstName", user.FirstName),
-            new Claim("LastName", user.LastName)
+            new Claim("LastName", user.LastName),
+            new Claim("IsSuperAdmin", user.IsSuperAdmin.ToString()),
         };
 
         var key = new SymmetricSecurityKey(

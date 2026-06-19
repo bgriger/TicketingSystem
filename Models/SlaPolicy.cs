@@ -1,6 +1,4 @@
-// Models/SlaPolicy.cs
 namespace TicketingSystem.Models;
-
 public class SlaPolicy
 {
     public int Id { get; set; }

@@ -1,4 +1,3 @@
-// Models/User.cs
 namespace TicketingSystem.Models;
 
 public class User

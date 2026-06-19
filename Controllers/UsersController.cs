@@ -30,7 +30,7 @@ public class UsersController : ControllerBase
         var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
         var currentTeamId = User.FindFirst("TeamId")?.Value;
         
-        if (request.Role != "Requester" && request.TeamId == null)
+        if (request.Role != "Requester" && request.Role != "Admin" && request.TeamId == null)
             return BadRequest(new { message = "Team is required for this role" });
 
         if (currentRole == "TeamLead")
@@ -38,6 +38,14 @@ public class UsersController : ControllerBase
             if (request.Role != "Agent")
                 return Forbid();
             if (request.TeamId.ToString() != currentTeamId)
+                return Forbid();
+        }
+        
+        if (request.Role == "Admin")
+        {
+            var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+            var currentUser = await _context.Users.FindAsync(currentUserId);
+            if (currentUser == null || !currentUser.IsSuperAdmin)
                 return Forbid();
         }
 
@@ -170,11 +178,12 @@ public class UsersController : ControllerBase
     [Authorize(Roles = "Agent,TeamLead,Admin")]
     public async Task<IActionResult> GetUsersByCategory(int categoryId)
     {
-        var team = await _context.Teams.FirstOrDefaultAsync(t => t.CategoryId == categoryId);
-        if (team == null) return NotFound();
+        var category = await _context.Categories
+            .FirstOrDefaultAsync(c => c.Id == categoryId);
+        if (category == null || category.TeamId == null) return NotFound();
 
         var users = await _context.Users
-            .Where(u => u.TeamId == team.Id && (u.Role == "Agent" || u.Role == "TeamLead"))
+            .Where(u => u.TeamId == category.TeamId && (u.Role == "Agent" || u.Role == "TeamLead"))
             .Select(u => new UserResponse
             {
                 Id = u.Id,

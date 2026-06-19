@@ -43,7 +43,12 @@ namespace TicketingSystem.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TeamId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
 
                     b.HasIndex("OrganizationId", "Name")
                         .IsUnique();
@@ -108,9 +113,6 @@ namespace TicketingSystem.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("CategoryId")
-                        .HasColumnType("integer");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -123,10 +125,7 @@ namespace TicketingSystem.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("OrganizationId", "CategoryId")
-                        .IsUnique();
+                    b.HasIndex("OrganizationId");
 
                     b.ToTable("Teams");
                 });
@@ -151,6 +150,9 @@ namespace TicketingSystem.Migrations
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsEscalated")
                         .HasColumnType("boolean");
@@ -292,7 +294,14 @@ namespace TicketingSystem.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("TicketingSystem.Models.Team", "Team")
+                        .WithMany("Categories")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Organization");
+
+                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("TicketingSystem.Models.SlaPolicy", b =>
@@ -308,19 +317,11 @@ namespace TicketingSystem.Migrations
 
             modelBuilder.Entity("TicketingSystem.Models.Team", b =>
                 {
-                    b.HasOne("TicketingSystem.Models.Category", "Category")
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("TicketingSystem.Models.Organization", "Organization")
                         .WithMany()
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("Category");
 
                     b.Navigation("Organization");
                 });
@@ -397,6 +398,8 @@ namespace TicketingSystem.Migrations
 
             modelBuilder.Entity("TicketingSystem.Models.Team", b =>
                 {
+                    b.Navigation("Categories");
+
                     b.Navigation("Members");
                 });
 #pragma warning restore 612, 618

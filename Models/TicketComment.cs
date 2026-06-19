@@ -1,4 +1,3 @@
-// Models/TicketComment.cs
 namespace TicketingSystem.Models;
 
 public class TicketComment

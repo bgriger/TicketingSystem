@@ -1,4 +1,3 @@
-// Models/Ticket.cs
 namespace TicketingSystem.Models;
 
 public class Ticket
@@ -16,7 +15,7 @@ public class Ticket
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SlaDeadline { get; set; }
     public DateTime? ResolvedAt { get; set; }
-
+    public bool IsArchived { get; set; } = false;
     public Organization Organization { get; set; } = null!;
     public Category Category { get; set; } = null!;
     public User Requester { get; set; } = null!;

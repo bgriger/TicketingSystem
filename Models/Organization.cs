@@ -1,4 +1,3 @@
-// Models/Organization.cs
 namespace TicketingSystem.Models;
 
 public class Organization

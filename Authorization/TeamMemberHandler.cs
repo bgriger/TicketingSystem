@@ -1,6 +1,7 @@
 // Authorization/TeamMemberHandler.cs
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using TicketingSystem.Data;
 
 namespace TicketingSystem.Authorization;
@@ -41,8 +42,11 @@ public class TeamMemberHandler : AuthorizationHandler<TeamMemberRequirement, int
                 context.Succeed(requirement);
                 break;
             case "TeamLead" when !string.IsNullOrEmpty(teamId):
-                var team = await _context.Teams.FindAsync(int.Parse(teamId));
-                if (team?.CategoryId == ticket.CategoryId)
+                var teamCategoryIds = await _context.Categories
+                    .Where(c => c.TeamId == int.Parse(teamId))
+                    .Select(c => c.Id)
+                    .ToListAsync();
+                if (teamCategoryIds.Contains(ticket.CategoryId))
                     context.Succeed(requirement);
                 break;
         }

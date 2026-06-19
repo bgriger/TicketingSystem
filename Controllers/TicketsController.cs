@@ -112,59 +112,78 @@ public class TicketsController : ControllerBase
         });
     }
 
-    [HttpGet]
-    public async Task<IActionResult> GetAllTickets()
+ [HttpGet]
+public async Task<IActionResult> GetAllTickets(
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 10,
+    [FromQuery] string? status = null)
+{
+    var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+    var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+    var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
+
+    IQueryable<Ticket> query = _context.Tickets.Where(t => !t.IsArchived);
+
+    switch (currentRole)
     {
-        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
-        var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var currentTeamId = User.FindFirst("TeamId")?.Value;
-
-        IQueryable<Ticket> query = _context.Tickets;
-
-        switch (currentRole)
-        {
-            case "Requester":
-                query = query.Where(t => t.RequesterId.ToString() == currentUserId);
-                break;
-            case "Agent":
-                query = query.Where(t => t.AssignedAgentId.ToString() == currentUserId);
-                break;
-            case "TeamLead":
-                var teamCategoryId = await _context.Teams
-                    .Where(t => t.Id.ToString() == currentTeamId)
-                    .Select(t => t.CategoryId)
-                    .FirstOrDefaultAsync();
-                query = query.Where(t => t.CategoryId == teamCategoryId);
-                break;
-        }
-
-        var tickets = await query
-            .Include(t => t.Category)
-            .Include(t => t.Requester)
-            .Include(t => t.AssignedAgent)
-            .Select(t => new TicketResponse
-            {
-                Id = t.Id,
-                Title = t.Title,
-                Description = t.Description,
-                Status = t.Status,
-                Priority = t.Priority,
-                CategoryId = t.CategoryId,
-                CategoryName = t.Category.Name,
-                RequesterId = t.RequesterId,
-                RequesterName = t.Requester.FirstName + " " + t.Requester.LastName,
-                AssignedAgentId = t.AssignedAgentId,
-                AssignedAgentName = t.AssignedAgent != null
-                    ? t.AssignedAgent.FirstName + " " + t.AssignedAgent.LastName
-                    : null,
-                IsEscalated = t.IsEscalated,
-                CreatedAt = t.CreatedAt,
-                SlaDeadline = t.SlaDeadline,
-                ResolvedAt = t.ResolvedAt
-            }).ToListAsync();
-
-        return Ok(tickets);
+        case "Requester":
+            query = query.Where(t => t.RequesterId == currentUserId);
+            break;
+        case "Agent":
+            query = query.Where(t => t.AssignedAgentId == currentUserId);
+            break;
+        case "TeamLead":
+            var teamCategoryIds = await _context.Categories
+                .Where(c => c.TeamId == currentTeamId)
+                .Select(c => c.Id)
+                .ToListAsync();
+            query = query.Where(t => teamCategoryIds.Contains(t.CategoryId));
+            break;
     }
+
+    if (status == "Resolved")
+        query = query.Where(t => t.Status == "Resolved" || t.Status == "Closed");
+    else if (status == "escalated")
+        query = query.Where(t => t.IsEscalated && t.Status != "Resolved" && t.Status != "Closed");
+    else if (status != null)
+        query = query.Where(t => t.Status == status);
+
+    var totalCount = await query.CountAsync();
+
+    var tickets = await query
+        .OrderBy(t => t.SlaDeadline ?? DateTime.MaxValue)
+        .Skip((page - 1) * pageSize)
+        .Take(pageSize)
+        .Select(t => new TicketResponse
+        {
+            Id = t.Id,
+            Title = t.Title,
+            Description = t.Description,
+            Status = t.Status,
+            Priority = t.Priority,
+            CategoryId = t.CategoryId,
+            CategoryName = t.Category.Name,
+            RequesterId = t.RequesterId,
+            RequesterName = t.Requester.FirstName + " " + t.Requester.LastName,
+            AssignedAgentId = t.AssignedAgentId,
+            AssignedAgentName = t.AssignedAgent != null
+                ? t.AssignedAgent.FirstName + " " + t.AssignedAgent.LastName
+                : null,
+            IsEscalated = t.IsEscalated,
+            CreatedAt = t.CreatedAt,
+            SlaDeadline = t.SlaDeadline,
+            ResolvedAt = t.ResolvedAt
+        }).ToListAsync();
+
+    return Ok(new
+    {
+        tickets,
+        totalCount,
+        page,
+        pageSize,
+        totalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+    });
+}
 
     [HttpPut("{id}")]
     [Authorize(Roles = "Agent,TeamLead,Admin")]
@@ -321,5 +340,46 @@ public class TicketsController : ControllerBase
             }).ToListAsync();
 
         return Ok(comments);
+    }
+    
+    [HttpGet("counts")]
+    public async Task<IActionResult> GetTicketCounts()
+    {
+        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
+        var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+        var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
+
+        IQueryable<Ticket> query = _context.Tickets.Where(t => !t.IsArchived);
+
+        switch (currentRole)
+        {
+            case "Requester":
+                query = query.Where(t => t.RequesterId == currentUserId);
+                break;
+            case "Agent":
+                query = query.Where(t => t.AssignedAgentId == currentUserId);
+                break;
+            case "TeamLead":
+                var teamCategoryIds = await _context.Categories
+                    .Where(c => c.TeamId == currentTeamId)
+                    .Select(c => c.Id)
+                    .ToListAsync();
+                query = query.Where(t => teamCategoryIds.Contains(t.CategoryId));
+                break;
+        }
+
+        var tickets = await query
+            .Select(t => new { t.Status, t.IsEscalated })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            open = tickets.Count(t => t.Status == "Open"),
+            assigned = tickets.Count(t => t.Status == "Assigned"),
+            waiting = tickets.Count(t => t.Status == "Waiting"),
+            inProgress = tickets.Count(t => t.Status == "InProgress"),
+            escalated = tickets.Count(t => t.IsEscalated && t.Status != "Resolved" && t.Status != "Closed"),
+            resolved = tickets.Count(t => t.Status == "Resolved" || t.Status == "Closed")
+        });
     }
 }

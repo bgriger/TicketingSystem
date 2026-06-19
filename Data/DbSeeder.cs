@@ -15,20 +15,21 @@ public static class DbSeeder
         context.Organizations.Add(org);
         context.SaveChanges();
 
-        var adminCategory = new Category { OrganizationId = org.Id, Name = "Admin", IsAssignable = false };
         var itCategory = new Category { OrganizationId = org.Id, Name = "IT" };
-        context.Categories.AddRange(adminCategory, itCategory);
+        context.Categories.Add(itCategory);
         context.SaveChanges();
 
-        var adminTeam = new Team { OrganizationId = org.Id, Name = "Admin", CategoryId = adminCategory.Id };
-        var itTeam = new Team { OrganizationId = org.Id, Name = "IT Support", CategoryId = itCategory.Id };
-        context.Teams.AddRange(adminTeam, itTeam);
+        var itTeam = new Team { OrganizationId = org.Id, Name = "IT Support" };
+        context.Teams.Add(itTeam);
+        context.SaveChanges();
+
+        itCategory.TeamId = itTeam.Id;
         context.SaveChanges();
 
         var admin = new User
         {
             OrganizationId = org.Id,
-            TeamId = adminTeam.Id,
+            TeamId = null,
             FirstName = "System",
             LastName = "Admin",
             Email = "admin@acme.com",

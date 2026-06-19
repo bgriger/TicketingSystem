@@ -1,4 +1,3 @@
-// Data/AppDbContext.cs
 namespace TicketingSystem.Data;
 
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +5,9 @@ using TicketingSystem.Models;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+    }
 
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<Category> Categories => Set<Category>();
@@ -15,7 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
-    
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Ticket>(entity =>
@@ -30,7 +31,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(t => t.AssignedAgentId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
-        
+
         modelBuilder.Entity<User>(entity =>
         {
             entity.HasIndex(u => u.Email).IsUnique();
@@ -39,14 +40,14 @@ public class AppDbContext : DbContext
                 .HasMaxLength(20);
         });
 
-        modelBuilder.Entity<Category>(entity =>
-        {
-            entity.HasIndex(c => new { c.OrganizationId, c.Name }).IsUnique();
-        });
+        modelBuilder.Entity<Category>(entity => { entity.HasIndex(c => new { c.OrganizationId, c.Name }).IsUnique(); });
 
         modelBuilder.Entity<Team>(entity =>
         {
-            entity.HasIndex(t => new { t.OrganizationId, t.CategoryId }).IsUnique();
+            entity.HasMany(t => t.Categories)
+                .WithOne(c => c.Team)
+                .HasForeignKey(c => c.TeamId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<SlaPolicy>(entity =>
