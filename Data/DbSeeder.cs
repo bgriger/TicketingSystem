@@ -225,5 +225,47 @@ public static class DbSeeder
 
         context.Tickets.AddRange(tickets);
         context.SaveChanges();
+
+        // Comments — reference seeded tickets by DemoKey, demonstrate public + internal
+        var vpnTicket = tickets.First(t => t.DemoKey == "vpn");
+        var laptopTicket = tickets.First(t => t.DemoKey == "laptop");
+        var wifiTicket = tickets.First(t => t.DemoKey == "wifi");
+
+        var comments = new List<TicketComment>
+        {
+            new()
+            {
+                TicketId = vpnTicket.Id, AuthorId = requester.Id,
+                Content = "This is blocking me from working remotely today — any update?",
+                IsInternal = false, CreatedAt = now.AddMinutes(-40)
+            },
+            new()
+            {
+                TicketId = vpnTicket.Id, AuthorId = itAgent.Id,
+                Content = "Looking into it now. Can you tell me which VPN client version you're on?",
+                IsInternal = false, CreatedAt = now.AddMinutes(-30)
+            },
+            new()
+            {
+                TicketId = vpnTicket.Id, AuthorId = itAgent.Id,
+                Content = "Escalating — looks like the auth server is rejecting tokens for the whole remote group, not just this user.",
+                IsInternal = true, CreatedAt = now.AddMinutes(-25)
+            },
+            new()
+            {
+                TicketId = laptopTicket.Id, AuthorId = itAgent.Id,
+                Content = "Tried a different charger, still no power light. Likely a board issue — ordering a replacement unit.",
+                IsInternal = true, CreatedAt = now.AddMinutes(-120)
+            },
+            new()
+            {
+                TicketId = wifiTicket.Id, AuthorId = requester.Id,
+                Content = "It seems worse near the south windows if that helps.",
+                IsInternal = false, CreatedAt = now.AddMinutes(-90)
+            }
+        };
+
+        context.TicketComments.AddRange(comments);
+        context.SaveChanges();
     }
 }
