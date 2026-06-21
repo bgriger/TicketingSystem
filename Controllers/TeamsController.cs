@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using TicketingSystem.Data;
 using TicketingSystem.DTOs;
 using TicketingSystem.Models;
+using TicketingSystem.Authorization;
 
 namespace TicketingSystem.Controllers;
 
@@ -24,6 +24,8 @@ public class TeamsController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateTeam([FromBody] CreateTeamRequest request)
     {
+        var orgId = User.GetOrganizationId();
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(new { message = "Team name is required" });
 
@@ -39,7 +41,7 @@ public class TeamsController : ControllerBase
             return BadRequest(new { message = "Duplicate category names in request" });
 
         var existing = await _context.Categories
-            .Where(c => names.Contains(c.Name))
+            .Where(c => c.OrganizationId == orgId && names.Contains(c.Name))
             .Select(c => c.Name)
             .ToListAsync();
 
@@ -48,7 +50,7 @@ public class TeamsController : ControllerBase
 
         var team = new Team
         {
-            OrganizationId = 1,
+            OrganizationId = orgId,
             Name = request.Name
         };
         _context.Teams.Add(team);
@@ -56,7 +58,7 @@ public class TeamsController : ControllerBase
 
         var categories = names.Select(n => new Category
         {
-            OrganizationId = 1,
+            OrganizationId = orgId,
             Name = n,
             TeamId = team.Id
         }).ToList();
@@ -78,10 +80,11 @@ public class TeamsController : ControllerBase
     [Authorize(Roles = "Admin,TeamLead")]
     public async Task<IActionResult> GetAllTeams()
     {
-        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
-        var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
 
-        IQueryable<Team> query = _context.Teams;
+        IQueryable<Team> query = _context.Teams.Where(t => t.OrganizationId == orgId);
 
         if (currentRole == "TeamLead")
             query = query.Where(t => t.Id == currentTeamId);
@@ -105,8 +108,9 @@ public class TeamsController : ControllerBase
     [Authorize(Roles = "Admin,TeamLead")]
     public async Task<IActionResult> GetTeam(int id)
     {
-        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
-        var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
 
         if (currentRole == "TeamLead" && id != currentTeamId)
             return Forbid();
@@ -114,7 +118,7 @@ public class TeamsController : ControllerBase
         var team = await _context.Teams
             .Include(t => t.Categories)
             .Include(t => t.Members)
-            .FirstOrDefaultAsync(t => t.Id == id);
+            .FirstOrDefaultAsync(t => t.Id == id && t.OrganizationId == orgId);
 
         if (team == null) return NotFound();
 
@@ -135,9 +139,11 @@ public class TeamsController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(new { message = "Team name is required" });
 
+        var orgId = User.GetOrganizationId();
+
         var team = await _context.Teams
             .Include(t => t.Categories)
-            .FirstOrDefaultAsync(t => t.Id == id);
+            .FirstOrDefaultAsync(t => t.Id == id && t.OrganizationId == orgId);
 
         if (team == null) return NotFound();
 
@@ -153,11 +159,14 @@ public class TeamsController : ControllerBase
             MemberCount = await _context.Users.CountAsync(u => u.TeamId == team.Id)
         });
     }
-    
+
     [HttpGet("with-categories")]
     public async Task<IActionResult> GetTeamsWithCategories()
     {
+        var orgId = User.GetOrganizationId();
+
         var teams = await _context.Teams
+            .Where(t => t.OrganizationId == orgId)
             .Include(t => t.Categories)
             .Select(t => new TeamResponse
             {

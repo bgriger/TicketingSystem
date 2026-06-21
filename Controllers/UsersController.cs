@@ -6,6 +6,7 @@ using TicketingSystem.Data;
 using TicketingSystem.DTOs;
 using TicketingSystem.Models;
 using TicketingSystem.Services;
+using TicketingSystem.Authorization;
 
 namespace TicketingSystem.Controllers;
 
@@ -27,23 +28,28 @@ public class UsersController : ControllerBase
     [Authorize(Roles = "Admin,TeamLead")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
-        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
-        var currentTeamId = User.FindFirst("TeamId")?.Value;
-        
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
+
         if (request.Role != "Requester" && request.Role != "Admin" && request.TeamId == null)
             return BadRequest(new { message = "Team is required for this role" });
+
+        if (request.TeamId != null &&
+            !await _context.Teams.AnyAsync(t => t.Id == request.TeamId && t.OrganizationId == orgId))
+            return BadRequest(new { message = "Team not found" });
 
         if (currentRole == "TeamLead")
         {
             if (request.Role != "Agent")
                 return Forbid();
-            if (request.TeamId.ToString() != currentTeamId)
+            if (request.TeamId != currentTeamId)
                 return Forbid();
         }
-        
+
         if (request.Role == "Admin")
         {
-            var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+            var currentUserId = User.GetUserId();
             var currentUser = await _context.Users.FindAsync(currentUserId);
             if (currentUser == null || !currentUser.IsSuperAdmin)
                 return Forbid();
@@ -56,7 +62,7 @@ public class UsersController : ControllerBase
 
         var user = new User
         {
-            OrganizationId = 1,
+            OrganizationId = orgId,
             TeamId = request.TeamId,
             FirstName = request.FirstName,
             LastName = request.LastName,
@@ -84,13 +90,13 @@ public class UsersController : ControllerBase
             temporaryPassword = tempPassword
         });
     }
-    
+
     [HttpDelete("{id}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DeactivateUser(int id)
     {
         var user = await _context.Users.FindAsync(id);
-        if (user == null) return NotFound();
+        if (user == null || user.OrganizationId != User.GetOrganizationId()) return NotFound();
 
         if (user.IsSuperAdmin)
             return Forbid();
@@ -106,7 +112,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetUser(int id)
     {
         var user = await _context.Users.FindAsync(id);
-        if (user == null) return NotFound();
+        if (user == null || user.OrganizationId != User.GetOrganizationId()) return NotFound();
 
         return Ok(new UserResponse
         {
@@ -119,18 +125,20 @@ public class UsersController : ControllerBase
             IsSuperAdmin = user.IsSuperAdmin
         });
     }
-    
+
     [HttpGet]
     [Authorize(Roles = "Admin,TeamLead")]
     public async Task<IActionResult> GetAllUsers()
     {
-        var currentRole = User.FindFirst(ClaimTypes.Role)?.Value;
-        var currentTeamId = User.FindFirst("TeamId")?.Value;
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
 
-        IQueryable<User> query = _context.Users.Where(u => u.IsActive);
+        IQueryable<User> query = _context.Users
+            .Where(u => u.IsActive && u.OrganizationId == orgId);
 
         if (currentRole == "TeamLead")
-            query = query.Where(u => u.TeamId.ToString() == currentTeamId);
+            query = query.Where(u => u.TeamId == currentTeamId);
 
         var users = await query.Select(u => new UserResponse
         {
@@ -145,16 +153,20 @@ public class UsersController : ControllerBase
 
         return Ok(users);
     }
-    
+
     [HttpPut("{id}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserRequest request)
     {
         var user = await _context.Users.FindAsync(id);
-        if (user == null) return NotFound();
+        if (user == null || user.OrganizationId != User.GetOrganizationId()) return NotFound();
 
         if (user.IsSuperAdmin)
             return Forbid();
+
+        if (request.TeamId != null &&
+            !await _context.Teams.AnyAsync(t => t.Id == request.TeamId && t.OrganizationId == User.GetOrganizationId()))
+            return BadRequest(new { message = "Team not found" });
 
         user.FirstName = request.FirstName;
         user.LastName = request.LastName;
@@ -175,17 +187,20 @@ public class UsersController : ControllerBase
             IsSuperAdmin = user.IsSuperAdmin
         });
     }
-    
+
     [HttpGet("by-category/{categoryId}")]
     [Authorize(Roles = "Agent,TeamLead,Admin")]
     public async Task<IActionResult> GetUsersByCategory(int categoryId)
     {
+        var orgId = User.GetOrganizationId();
+
         var category = await _context.Categories
-            .FirstOrDefaultAsync(c => c.Id == categoryId);
+            .FirstOrDefaultAsync(c => c.Id == categoryId && c.OrganizationId == orgId);
         if (category == null || category.TeamId == null) return NotFound();
 
         var users = await _context.Users
-            .Where(u => u.TeamId == category.TeamId && (u.Role == "Agent" || u.Role == "TeamLead"))
+            .Where(u => u.TeamId == category.TeamId && u.OrganizationId == orgId
+                && (u.Role == "Agent" || u.Role == "TeamLead"))
             .Select(u => new UserResponse
             {
                 Id = u.Id,

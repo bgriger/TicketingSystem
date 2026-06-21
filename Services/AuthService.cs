@@ -49,6 +49,7 @@ public class AuthService
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.Role, user.Role),
             new Claim("TeamId", user.TeamId?.ToString() ?? ""),
+            new Claim("OrganizationId", user.OrganizationId.ToString()),
             new Claim("MustChangePassword", user.MustChangePassword.ToString()),
             new Claim("FirstName", user.FirstName),
             new Claim("LastName", user.LastName),

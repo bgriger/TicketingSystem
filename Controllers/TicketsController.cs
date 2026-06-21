@@ -5,6 +5,7 @@ using System.Security.Claims;
 using TicketingSystem.Data;
 using TicketingSystem.DTOs;
 using TicketingSystem.Models;
+using TicketingSystem.Authorization;
 
 namespace TicketingSystem.Controllers;
 
@@ -27,15 +28,15 @@ public class TicketsController : ControllerBase
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        if (!await _context.Categories.AnyAsync(c => c.Id == request.CategoryId))
+        if (!await _context.Categories.AnyAsync(c => c.Id == request.CategoryId && c.OrganizationId == User.GetOrganizationId()))
             return BadRequest(new { message = "Category not found" });
 
         var slaPolicy = await _context.SlaPolicies
-            .FirstOrDefaultAsync(s => s.Priority == request.Priority);
+            .FirstOrDefaultAsync(s => s.Priority == request.Priority && s.OrganizationId == User.GetOrganizationId());
 
         var ticket = new Ticket
         {
-            OrganizationId = 1,
+            OrganizationId = User.GetOrganizationId(),
             CategoryId = request.CategoryId,
             RequesterId = userId,
             Title = request.Title,
@@ -122,7 +123,9 @@ public async Task<IActionResult> GetAllTickets(
     var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
     var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
 
-    IQueryable<Ticket> query = _context.Tickets.Where(t => !t.IsArchived);
+    IQueryable<Ticket> query = _context.Tickets
+        .Where(t => t.OrganizationId == User.GetOrganizationId() && !t.IsArchived);
+
 
     switch (currentRole)
     {
@@ -212,7 +215,7 @@ public async Task<IActionResult> GetAllTickets(
         {
             ticket.Priority = request.Priority;
             var slaPolicy = await _context.SlaPolicies
-                .FirstOrDefaultAsync(s => s.Priority == request.Priority);
+                .FirstOrDefaultAsync(s => s.Priority == request.Priority && s.OrganizationId == User.GetOrganizationId());
             if (slaPolicy != null)
             {
                 ticket.SlaDeadline = ticket.CreatedAt.AddMinutes(slaPolicy.ResolutionTimeMinutes);
@@ -349,7 +352,8 @@ public async Task<IActionResult> GetAllTickets(
         var currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
         var currentTeamId = int.TryParse(User.FindFirst("TeamId")?.Value, out var tid) ? tid : 0;
 
-        IQueryable<Ticket> query = _context.Tickets.Where(t => !t.IsArchived);
+        IQueryable<Ticket> query = _context.Tickets
+            .Where(t => t.OrganizationId == User.GetOrganizationId() && !t.IsArchived);
 
         switch (currentRole)
         {

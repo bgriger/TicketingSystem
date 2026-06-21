@@ -1,4 +1,3 @@
-// Authorization/TeamMemberHandler.cs
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -23,15 +22,18 @@ public class TeamMemberHandler : AuthorizationHandler<TeamMemberRequirement, int
         var role = context.User.FindFirst(ClaimTypes.Role)?.Value;
         var userId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var teamId = context.User.FindFirst("TeamId")?.Value;
+        var orgId = context.User.GetOrganizationId();
+
+        var ticket = await _context.Tickets.FindAsync(ticketId);
+        if (ticket == null) return;
+
+        if (ticket.OrganizationId != orgId) return;
 
         if (role == "Admin")
         {
             context.Succeed(requirement);
             return;
         }
-
-        var ticket = await _context.Tickets.FindAsync(ticketId);
-        if (ticket == null) return;
 
         switch (role)
         {

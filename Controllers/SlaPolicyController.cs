@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TicketingSystem.Data;
 using TicketingSystem.DTOs;
 using TicketingSystem.Models;
+using TicketingSystem.Authorization;
 
 namespace TicketingSystem.Controllers;
 
@@ -22,7 +23,10 @@ public class SlaPoliciesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
+        var orgId = User.GetOrganizationId();
+
         var policies = await _context.SlaPolicies
+            .Where(s => s.OrganizationId == orgId)
             .Select(s => new SlaPolicyResponse
             {
                 Id = s.Id,
@@ -36,7 +40,9 @@ public class SlaPoliciesController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] CreateSlaPolicyRequest request)
     {
-        var policy = await _context.SlaPolicies.FindAsync(id);
+        var orgId = User.GetOrganizationId();
+        var policy = await _context.SlaPolicies
+            .FirstOrDefaultAsync(s => s.Id == id && s.OrganizationId == orgId);
         if (policy == null) return NotFound();
 
         policy.Priority = request.Priority;

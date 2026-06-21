@@ -1,4 +1,5 @@
 // Controllers/AuthController.cs
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TicketingSystem.Data;
@@ -6,6 +7,8 @@ using TicketingSystem.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using TicketingSystem.DTOs;
+using TicketingSystem.Models;
+
 
 namespace TicketingSystem.Controllers;
 
@@ -15,6 +18,7 @@ public class AuthController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly AuthService _authService;
+
     private static readonly string[] DemoAccountEmails = new[]
     {
         "admin@acme.com",
@@ -89,7 +93,7 @@ public class AuthController : ControllerBase
             if (!_authService.VerifyPassword(request.CurrentPassword, user.PasswordHash))
                 return BadRequest(new { message = "Current password is incorrect" });
         }
-        
+
         var passwordError = _authService.ValidatePassword(request.NewPassword);
         if (passwordError != null)
             return BadRequest(new { message = passwordError });
@@ -102,7 +106,7 @@ public class AuthController : ControllerBase
 
         return Ok(new { token });
     }
-    
+
     [HttpPost("switch-role")]
     [Authorize]
     public async Task<IActionResult> SwitchRole([FromBody] SwitchRoleRequest request)
@@ -122,7 +126,64 @@ public class AuthController : ControllerBase
             mustChangePassword = user.MustChangePassword
         });
     }
+
+    // in AuthController.cs
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.OrganizationName))
+            return BadRequest(new { message = "Organization name is required" });
+
+        if (await _context.Users.AnyAsync(u => u.Email == request.Email))
+            return Conflict(new { message = "Email already exists" });
+
+        var passwordError = _authService.ValidatePassword(request.Password);
+        if (passwordError != null)
+            return BadRequest(new { message = passwordError });
+
+        var org = new Organization { Name = request.OrganizationName.Trim() };
+        _context.Organizations.Add(org);
+        await _context.SaveChangesAsync();
+
+        var category = new Category { OrganizationId = org.Id, Name = "General" };
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var team = new Team { OrganizationId = org.Id, Name = "General" };
+        _context.Teams.Add(team);
+        await _context.SaveChangesAsync();
+
+        category.TeamId = team.Id;
+        await _context.SaveChangesAsync();
+
+        var admin = new User
+        {
+            OrganizationId = org.Id,
+            TeamId = null,
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Email = request.Email,
+            PasswordHash = _authService.HashPassword(request.Password),
+            Role = "Admin",
+            MustChangePassword = false,
+            IsSuperAdmin = true
+        };
+        _context.Users.Add(admin);
+        await _context.SaveChangesAsync();
+
+        var policies = new List<SlaPolicy>
+        {
+            new() { OrganizationId = org.Id, Priority = "Critical", ResolutionTimeMinutes = 60 },
+            new() { OrganizationId = org.Id, Priority = "High", ResolutionTimeMinutes = 240 },
+            new() { OrganizationId = org.Id, Priority = "Medium", ResolutionTimeMinutes = 480 },
+            new() { OrganizationId = org.Id, Priority = "Low", ResolutionTimeMinutes = 1440 }
+        };
+        _context.SlaPolicies.AddRange(policies);
+        await _context.SaveChangesAsync();
+
+        var token = _authService.GenerateToken(admin);
+
+        return Ok(new { token, mustChangePassword = admin.MustChangePassword });
+    }
 }
-
-
-
