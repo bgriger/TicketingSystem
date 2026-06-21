@@ -392,4 +392,178 @@ public class TicketsController : ControllerBase
             resolved = tickets.Count(t => t.Status == "Resolved" || t.Status == "Closed")
         });
     }
+
+    [HttpGet("archived")]
+    [Authorize(Roles = "Agent,TeamLead,Admin")]
+    public async Task<IActionResult> GetArchivedTickets(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] int? categoryId = null,
+        [FromQuery] string? priority = null,
+        [FromQuery] DateTime? resolvedAfter = null,
+        [FromQuery] DateTime? resolvedBefore = null)
+    {
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
+
+        IQueryable<Ticket> query = _context.Tickets
+            .Where(t => t.OrganizationId == orgId && t.IsArchived);
+
+        // Role scoping: Admin sees all; Agent and TeamLead see their team's categories
+        if (currentRole is "Agent" or "TeamLead")
+        {
+            var teamCategoryIds = await _context.Categories
+                .Where(c => c.TeamId == currentTeamId)
+                .Select(c => c.Id)
+                .ToListAsync();
+            query = query.Where(t => teamCategoryIds.Contains(t.CategoryId));
+        }
+
+        if (categoryId != null)
+            query = query.Where(t => t.CategoryId == categoryId);
+
+        if (!string.IsNullOrWhiteSpace(priority))
+            query = query.Where(t => t.Priority == priority);
+
+        if (resolvedAfter != null)
+            query = query.Where(t => t.ResolvedAt >= resolvedAfter);
+
+        if (resolvedBefore != null)
+            query = query.Where(t => t.ResolvedAt <= resolvedBefore);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(t =>
+                t.Title.ToLower().Contains(term) ||
+                t.Description.ToLower().Contains(term));
+        }
+
+        var totalCount = await query.CountAsync();
+
+        var tickets = await query
+            .OrderByDescending(t => t.ResolvedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new TicketResponse
+            {
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                Status = t.Status,
+                Priority = t.Priority,
+                CategoryId = t.CategoryId,
+                CategoryName = t.Category.Name,
+                RequesterId = t.RequesterId,
+                RequesterName = t.Requester.FirstName + " " + t.Requester.LastName,
+                AssignedAgentId = t.AssignedAgentId,
+                AssignedAgentName = t.AssignedAgent != null
+                    ? t.AssignedAgent.FirstName + " " + t.AssignedAgent.LastName
+                    : null,
+                IsEscalated = t.IsEscalated,
+                CreatedAt = t.CreatedAt,
+                SlaDeadline = t.SlaDeadline,
+                ResolvedAt = t.ResolvedAt
+            }).ToListAsync();
+
+        return Ok(new
+        {
+            tickets,
+            totalCount,
+            page,
+            pageSize,
+            totalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+        });
+    }
+    
+    [HttpGet("archived/{id}")]
+    [Authorize(Roles = "Agent,TeamLead,Admin")]
+    public async Task<IActionResult> GetArchivedTicket(int id)
+    {
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
+
+        var ticket = await _context.Tickets
+            .Include(t => t.Category)
+            .Include(t => t.Requester)
+            .Include(t => t.AssignedAgent)
+            .FirstOrDefaultAsync(t => t.Id == id && t.OrganizationId == orgId && t.IsArchived);
+
+        if (ticket == null) return NotFound();
+
+        // Agent/TeamLead may only view archived tickets in their team's categories
+        if (currentRole is "Agent" or "TeamLead")
+        {
+            var teamCategoryIds = await _context.Categories
+                .Where(c => c.TeamId == currentTeamId)
+                .Select(c => c.Id)
+                .ToListAsync();
+            if (!teamCategoryIds.Contains(ticket.CategoryId))
+                return Forbid();
+        }
+
+        return Ok(new TicketResponse
+        {
+            Id = ticket.Id,
+            Title = ticket.Title,
+            Description = ticket.Description,
+            Status = ticket.Status,
+            Priority = ticket.Priority,
+            CategoryId = ticket.CategoryId,
+            CategoryName = ticket.Category.Name,
+            RequesterId = ticket.RequesterId,
+            RequesterName = $"{ticket.Requester.FirstName} {ticket.Requester.LastName}",
+            AssignedAgentId = ticket.AssignedAgentId,
+            AssignedAgentName = ticket.AssignedAgent != null
+                ? $"{ticket.AssignedAgent.FirstName} {ticket.AssignedAgent.LastName}"
+                : null,
+            IsEscalated = ticket.IsEscalated,
+            CreatedAt = ticket.CreatedAt,
+            SlaDeadline = ticket.SlaDeadline,
+            ResolvedAt = ticket.ResolvedAt
+        });
+    }
+    
+    [HttpGet("archived/{id}/comments")]
+    [Authorize(Roles = "Agent,TeamLead,Admin")]
+    public async Task<IActionResult> GetArchivedTicketComments(int id)
+    {
+        var currentRole = User.GetRole();
+        var currentTeamId = User.GetTeamId();
+        var orgId = User.GetOrganizationId();
+
+        var ticket = await _context.Tickets
+            .FirstOrDefaultAsync(t => t.Id == id && t.OrganizationId == orgId && t.IsArchived);
+
+        if (ticket == null) return NotFound();
+
+        if (currentRole is "Agent" or "TeamLead")
+        {
+            var teamCategoryIds = await _context.Categories
+                .Where(c => c.TeamId == currentTeamId)
+                .Select(c => c.Id)
+                .ToListAsync();
+            if (!teamCategoryIds.Contains(ticket.CategoryId))
+                return Forbid();
+        }
+
+        var comments = await _context.TicketComments
+            .Where(c => c.TicketId == id)
+            .OrderBy(c => c.CreatedAt)
+            .Select(c => new TicketCommentResponse
+            {
+                Id = c.Id,
+                TicketId = c.TicketId,
+                AuthorId = c.AuthorId,
+                AuthorName = c.Author.FirstName + " " + c.Author.LastName,
+                Content = c.Content,
+                IsInternal = c.IsInternal,
+                CreatedAt = c.CreatedAt
+            }).ToListAsync();
+
+        return Ok(comments);
+    }
 }

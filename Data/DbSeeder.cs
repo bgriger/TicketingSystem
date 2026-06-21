@@ -248,13 +248,15 @@ public static class DbSeeder
             new()
             {
                 TicketId = vpnTicket.Id, AuthorId = itAgent.Id,
-                Content = "Escalating — looks like the auth server is rejecting tokens for the whole remote group, not just this user.",
+                Content =
+                    "Escalating — looks like the auth server is rejecting tokens for the whole remote group, not just this user.",
                 IsInternal = true, CreatedAt = now.AddMinutes(-25)
             },
             new()
             {
                 TicketId = laptopTicket.Id, AuthorId = itAgent.Id,
-                Content = "Tried a different charger, still no power light. Likely a board issue — ordering a replacement unit.",
+                Content =
+                    "Tried a different charger, still no power light. Likely a board issue — ordering a replacement unit.",
                 IsInternal = true, CreatedAt = now.AddMinutes(-120)
             },
             new()
@@ -266,6 +268,96 @@ public static class DbSeeder
         };
 
         context.TicketComments.AddRange(comments);
+        context.SaveChanges();
+
+        // Archived tickets — frozen historical records for the archive view.
+// DemoKey left null so the refresh job never touches their dates.
+        var archivedTickets = new List<Ticket>
+        {
+            new()
+            {
+                OrganizationId = org.Id, CategoryId = network.Id, RequesterId = requester.Id,
+                Title = "Office switch failure on 2nd floor",
+                Description = "Entire 2nd floor lost network connectivity. Replaced a failed access switch.",
+                Status = "Resolved", Priority = "Critical", AssignedAgentId = itAgent.Id,
+                CreatedAt = now.AddDays(-45), SlaDeadline = now.AddDays(-45).AddMinutes(60),
+                ResolvedAt = now.AddDays(-45).AddHours(2), IsArchived = true
+            },
+            new()
+            {
+                OrganizationId = org.Id, CategoryId = software.Id, RequesterId = requester.Id,
+                Title = "Email client repeatedly crashing on launch",
+                Description = "Outlook crashed on startup after an update. Resolved by rebuilding the local profile.",
+                Status = "Resolved", Priority = "High", AssignedAgentId = itAgent.Id,
+                CreatedAt = now.AddDays(-52), SlaDeadline = now.AddDays(-52).AddMinutes(240),
+                ResolvedAt = now.AddDays(-51), IsArchived = true
+            },
+            new()
+            {
+                OrganizationId = org.Id, CategoryId = hardware.Id, RequesterId = requester.Id,
+                Title = "Replacement keyboard request",
+                Description = "Several keys stopped responding. Issued a replacement keyboard from stock.",
+                Status = "Resolved", Priority = "Low", AssignedAgentId = itAgent.Id,
+                CreatedAt = now.AddDays(-60), SlaDeadline = now.AddDays(-60).AddMinutes(1440),
+                ResolvedAt = now.AddDays(-59), IsArchived = true
+            },
+            new()
+            {
+                OrganizationId = org.Id, CategoryId = maintenance.Id, RequesterId = requester.Id,
+                Title = "Broken blinds in east meeting room",
+                Description = "Window blinds detached from the mount. Maintenance re-secured and replaced a bracket.",
+                Status = "Resolved", Priority = "Low", AssignedAgentId = facAgent.Id,
+                CreatedAt = now.AddDays(-40), SlaDeadline = now.AddDays(-40).AddMinutes(1440),
+                ResolvedAt = now.AddDays(-39), IsArchived = true
+            },
+            new()
+            {
+                OrganizationId = org.Id, CategoryId = supplies.Id, RequesterId = requester.Id,
+                Title = "Printer toner depleted on 4th floor",
+                Description = "Shared printer out of toner. Replaced cartridge and restocked spares.",
+                Status = "Resolved", Priority = "Medium", AssignedAgentId = facAgent.Id,
+                CreatedAt = now.AddDays(-48), SlaDeadline = now.AddDays(-48).AddMinutes(480),
+                ResolvedAt = now.AddDays(-47), IsArchived = true
+            }
+        };
+
+        context.Tickets.AddRange(archivedTickets);
+        context.SaveChanges();
+
+        var switchTicket = archivedTickets[0]; // Office switch failure
+        var emailTicket = archivedTickets[1]; // Email client crashing
+
+        var archivedComments = new List<TicketComment>
+        {
+            new()
+            {
+                TicketId = switchTicket.Id, AuthorId = requester.Id,
+                Content = "Whole floor is down, nobody can reach the network.",
+                IsInternal = false, CreatedAt = now.AddDays(-45).AddMinutes(10)
+            },
+            new()
+            {
+                TicketId = switchTicket.Id, AuthorId = itAgent.Id,
+                Content =
+                    "Confirmed the access switch in the 2nd floor IDF is dead — no link lights. Swapping in a spare.",
+                IsInternal = true, CreatedAt = now.AddDays(-45).AddMinutes(45)
+            },
+            new()
+            {
+                TicketId = switchTicket.Id, AuthorId = itAgent.Id,
+                Content = "Replacement switch is in and connectivity is restored. Closing this out.",
+                IsInternal = false, CreatedAt = now.AddDays(-45).AddHours(2)
+            },
+            new()
+            {
+                TicketId = emailTicket.Id, AuthorId = itAgent.Id,
+                Content =
+                    "Rebuilt the local profile and re-synced — crashing stopped. Documented steps in the internal wiki.",
+                IsInternal = true, CreatedAt = now.AddDays(-51).AddHours(-2)
+            }
+        };
+
+        context.TicketComments.AddRange(archivedComments);
         context.SaveChanges();
     }
 }
