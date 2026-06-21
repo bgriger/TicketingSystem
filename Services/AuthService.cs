@@ -53,6 +53,7 @@ public class AuthService
             new Claim("FirstName", user.FirstName),
             new Claim("LastName", user.LastName),
             new Claim("IsSuperAdmin", user.IsSuperAdmin.ToString()),
+            new Claim("SecurityStamp", user.SecurityStamp)
         };
 
         var key = new SymmetricSecurityKey(

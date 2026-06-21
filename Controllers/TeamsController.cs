@@ -24,31 +24,44 @@ public class TeamsController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateTeam([FromBody] CreateTeamRequest request)
     {
-        if (!request.CategoryIds.Any())
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Team name is required" });
+
+        var names = request.CategoryNames
+            .Select(n => n.Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
+
+        if (!names.Any())
             return BadRequest(new { message = "At least one category is required" });
 
-        var categories = await _context.Categories
-            .Where(c => request.CategoryIds.Contains(c.Id))
+        if (names.Select(n => n.ToLower()).Distinct().Count() != names.Count)
+            return BadRequest(new { message = "Duplicate category names in request" });
+
+        var existing = await _context.Categories
+            .Where(c => names.Contains(c.Name))
+            .Select(c => c.Name)
             .ToListAsync();
 
-        if (categories.Count != request.CategoryIds.Count)
-            return BadRequest(new { message = "One or more categories not found" });
-
-        if (categories.Any(c => c.TeamId != null))
-            return Conflict(new { message = "One or more categories are already assigned to a team" });
+        if (existing.Any())
+            return Conflict(new { message = $"Category already exists: {string.Join(", ", existing)}" });
 
         var team = new Team
         {
             OrganizationId = 1,
             Name = request.Name
         };
-
         _context.Teams.Add(team);
         await _context.SaveChangesAsync();
 
-        foreach (var category in categories)
-            category.TeamId = team.Id;
+        var categories = names.Select(n => new Category
+        {
+            OrganizationId = 1,
+            Name = n,
+            TeamId = team.Id
+        }).ToList();
 
+        _context.Categories.AddRange(categories);
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetTeam), new { id = team.Id }, new TeamResponse
@@ -117,34 +130,16 @@ public class TeamsController : ControllerBase
 
     [HttpPut("{id}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> UpdateTeam(int id, [FromBody] CreateTeamRequest request)
+    public async Task<IActionResult> UpdateTeam(int id, [FromBody] UpdateTeamRequest request)
     {
-        if (!request.CategoryIds.Any())
-            return BadRequest(new { message = "At least one category is required" });
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Team name is required" });
 
         var team = await _context.Teams
             .Include(t => t.Categories)
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (team == null) return NotFound();
-
-        var newCategories = await _context.Categories
-            .Where(c => request.CategoryIds.Contains(c.Id))
-            .ToListAsync();
-
-        if (newCategories.Count != request.CategoryIds.Count)
-            return BadRequest(new { message = "One or more categories not found" });
-
-        if (newCategories.Any(c => c.TeamId != null && c.TeamId != id))
-            return Conflict(new { message = "One or more categories are already assigned to another team" });
-
-        // Unassign removed categories
-        foreach (var cat in team.Categories.Where(c => !request.CategoryIds.Contains(c.Id)))
-            cat.TeamId = null;
-
-        // Assign new categories
-        foreach (var cat in newCategories)
-            cat.TeamId = team.Id;
 
         team.Name = request.Name;
         await _context.SaveChangesAsync();
@@ -153,9 +148,26 @@ public class TeamsController : ControllerBase
         {
             Id = team.Id,
             Name = team.Name,
-            CategoryIds = newCategories.Select(c => c.Id).ToList(),
-            CategoryNames = newCategories.Select(c => c.Name).ToList(),
+            CategoryIds = team.Categories.Select(c => c.Id).ToList(),
+            CategoryNames = team.Categories.Select(c => c.Name).ToList(),
             MemberCount = await _context.Users.CountAsync(u => u.TeamId == team.Id)
         });
+    }
+    
+    [HttpGet("with-categories")]
+    public async Task<IActionResult> GetTeamsWithCategories()
+    {
+        var teams = await _context.Teams
+            .Include(t => t.Categories)
+            .Select(t => new TeamResponse
+            {
+                Id = t.Id,
+                Name = t.Name,
+                CategoryIds = t.Categories.Where(c => c.IsAssignable).Select(c => c.Id).ToList(),
+                CategoryNames = t.Categories.Where(c => c.IsAssignable).Select(c => c.Name).ToList(),
+                MemberCount = t.Members.Count
+            }).ToListAsync();
+
+        return Ok(teams);
     }
 }

@@ -15,6 +15,15 @@ public class AuthController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly AuthService _authService;
+    private static readonly string[] DemoAccountEmails = new[]
+    {
+        "admin@acme.com",
+        "itlead@acme.com",
+        "itagent@acme.com",
+        "faclead@acme.com",
+        "facagent@acme.com",
+        "requester@acme.com"
+    };
 
     public AuthController(AppDbContext context, AuthService authService)
     {
@@ -25,18 +34,40 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
+        if (request.IsDemoEntry)
+        {
+            var session = await _context.DemoSessions.FirstAsync();
+            if (session.IsActive && session.ExpiresAt > DateTime.UtcNow)
+            {
+                return Conflict(new
+                {
+                    message = "Demo is currently in use.",
+                    expiresAt = session.ExpiresAt
+                });
+            }
+        }
+
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Email == request.Email);
 
         if (user == null || !user.IsActive || !_authService.VerifyPassword(request.Password, user.PasswordHash))
             return Unauthorized(new { message = "Invalid email or password" });
 
+        if (request.IsDemoEntry)
+        {
+            var session = await _context.DemoSessions.FirstAsync();
+            session.IsActive = true;
+            session.ExpiresAt = DateTime.UtcNow.AddMinutes(10);
+            await _context.SaveChangesAsync();
+        }
+
         var token = _authService.GenerateToken(user);
 
         return Ok(new
         {
             token,
-            mustChangePassword = user.MustChangePassword
+            mustChangePassword = user.MustChangePassword,
+            demoExpiresAt = request.IsDemoEntry ? (DateTime?)DateTime.UtcNow.AddMinutes(10) : null
         });
     }
 
@@ -70,6 +101,26 @@ public class AuthController : ControllerBase
         var token = _authService.GenerateToken(user);
 
         return Ok(new { token });
+    }
+    
+    [HttpPost("switch-role")]
+    [Authorize]
+    public async Task<IActionResult> SwitchRole([FromBody] SwitchRoleRequest request)
+    {
+        if (!DemoAccountEmails.Contains(request.Email))
+            return Forbid();
+
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+        if (user == null || !user.IsActive)
+            return NotFound();
+
+        var token = _authService.GenerateToken(user);
+
+        return Ok(new
+        {
+            token,
+            mustChangePassword = user.MustChangePassword
+        });
     }
 }
 

@@ -96,6 +96,7 @@ public class UsersController : ControllerBase
             return Forbid();
 
         user.IsActive = false;
+        user.SecurityStamp = Guid.NewGuid().ToString();
         await _context.SaveChangesAsync();
 
         return NoContent();
@@ -159,6 +160,7 @@ public class UsersController : ControllerBase
         user.LastName = request.LastName;
         user.Role = request.Role;
         user.TeamId = request.TeamId;
+        user.SecurityStamp = Guid.NewGuid().ToString();
 
         await _context.SaveChangesAsync();
 

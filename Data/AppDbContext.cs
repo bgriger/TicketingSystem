@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
+    public DbSet<DemoSession> DemoSessions => Set<DemoSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

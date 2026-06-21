@@ -14,8 +14,8 @@ public class User
     public string Role { get; set; } = string.Empty;
     public bool MustChangePassword { get; set; } = true;
     public bool IsSuperAdmin { get; set; } = false;
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString();
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public Organization Organization { get; set; } = null!;
-    
 }

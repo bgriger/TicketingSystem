@@ -23,13 +23,20 @@ public class CategoriesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateCategory([FromBody] CreateCategoryRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Category name is required" });
+
+        if (!await _context.Teams.AnyAsync(t => t.Id == request.TeamId))
+            return BadRequest(new { message = "Team not found" });
+
         if (await _context.Categories.AnyAsync(c => c.Name == request.Name))
             return Conflict(new { message = "Category already exists" });
 
         var category = new Category
         {
             OrganizationId = 1,
-            Name = request.Name
+            Name = request.Name.Trim(),
+            TeamId = request.TeamId
         };
 
         _context.Categories.Add(category);
@@ -80,10 +87,13 @@ public class CategoriesController : ControllerBase
         var category = await _context.Categories.FindAsync(id);
         if (category == null) return NotFound();
 
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Category name is required" });
+
         if (await _context.Categories.AnyAsync(c => c.Name == request.Name && c.Id != id))
             return Conflict(new { message = "Category already exists" });
 
-        category.Name = request.Name;
+        category.Name = request.Name.Trim();
         await _context.SaveChangesAsync();
 
         return Ok(new CategoryResponse
@@ -91,5 +101,28 @@ public class CategoriesController : ControllerBase
             Id = category.Id,
             Name = category.Name
         });
+    }
+    
+    [HttpDelete("{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeleteCategory(int id)
+    {
+        var category = await _context.Categories.FindAsync(id);
+        if (category == null) return NotFound();
+
+        if (await _context.Tickets.AnyAsync(t => t.CategoryId == id))
+            return Conflict(new { message = "Cannot delete a category that has tickets" });
+
+        var team = await _context.Teams
+            .Include(t => t.Categories)
+            .FirstOrDefaultAsync(t => t.Id == category.TeamId);
+
+        if (team != null && team.Categories.Count == 1)
+            return Conflict(new { message = "Cannot delete a team's only category" });
+
+        _context.Categories.Remove(category);
+        await _context.SaveChangesAsync();
+
+        return NoContent();
     }
 }
