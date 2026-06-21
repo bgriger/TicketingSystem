@@ -20,4 +20,5 @@ public class Ticket
     public Category Category { get; set; } = null!;
     public User Requester { get; set; } = null!;
     public User? AssignedAgent { get; set; }
+    public string? DemoKey { get; set; }
 }

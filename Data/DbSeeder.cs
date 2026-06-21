@@ -11,6 +11,34 @@ public static class DbSeeder
         SeedData(context, authService);
     }
 
+    public record DemoTicketTiming(
+        string DemoKey,
+        int CreatedOffsetMinutes,
+        int SlaDurationMinutes,
+        int? ResolvedOffsetMinutes
+    );
+
+    public static readonly DemoTicketTiming[] DemoTicketTimings =
+    {
+        new("wifi", -120, 480, null),
+        new("laptop", -300, 240, null),
+        new("license", -1440, 1440, null),
+        new("vpn", -50, 60, null),
+        new("monitor", -4320, 480, -2880),
+        new("ac", -180, 480, null),
+        new("coffee", -360, 1440, null),
+        new("pipe", -5760, 240, -4320)
+    };
+
+    public static void ApplyTiming(Ticket ticket, DemoTicketTiming timing, DateTime now)
+    {
+        ticket.CreatedAt = now.AddMinutes(timing.CreatedOffsetMinutes);
+        ticket.SlaDeadline = ticket.CreatedAt.AddMinutes(timing.SlaDurationMinutes);
+        ticket.ResolvedAt = timing.ResolvedOffsetMinutes.HasValue
+            ? now.AddMinutes(timing.ResolvedOffsetMinutes.Value)
+            : null;
+    }
+
     public static void ResetAndReseed(AppDbContext context, AuthService authService)
     {
         context.TicketComments.RemoveRange(context.TicketComments);
@@ -146,74 +174,54 @@ public static class DbSeeder
         // Tickets
         var now = DateTime.UtcNow;
 
-        var tickets = new List<Ticket>
+        var ticketData =
+            new (string DemoKey, string Title, int CategoryId, int? AgentId, string Status, string Priority, bool
+                IsEscalated)[]
+                {
+                    ("wifi", "Can't connect to office WiFi", network.Id, null, "Open", "Medium", false),
+                    ("laptop", "Laptop won't power on", hardware.Id, itAgent.Id, "Assigned", "High", false),
+                    ("license", "Need access to design software license", software.Id, itAgent.Id, "Waiting", "Low",
+                        false),
+                    ("vpn", "VPN connection failing for remote work", network.Id, itAgent.Id, "InProgress", "Critical",
+                        true),
+                    ("monitor", "Monitor flickering", hardware.Id, itAgent.Id, "Resolved", "Medium", false),
+                    ("ac", "AC not working in conference room B", maintenance.Id, null, "Open", "Medium", false),
+                    ("coffee", "Out of coffee in the break room", supplies.Id, facAgent.Id, "Assigned", "Low", false),
+                    ("pipe", "Leaking pipe under kitchen sink", maintenance.Id, facAgent.Id, "Resolved", "High", false)
+                };
+
+        var descriptions = new Dictionary<string, string>
         {
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = network.Id, RequesterId = requester.Id,
-                Title = "Can't connect to office WiFi",
-                Description = "WiFi keeps dropping every few minutes on the 3rd floor.",
-                Status = "Open", Priority = "Medium", CreatedAt = now.AddHours(-2),
-                SlaDeadline = now.AddHours(-2).AddMinutes(480)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = hardware.Id, RequesterId = requester.Id,
-                Title = "Laptop won't power on",
-                Description = "Pressed power button multiple times, no response, fully charged.",
-                Status = "Assigned", Priority = "High", AssignedAgentId = itAgent.Id, CreatedAt = now.AddHours(-5),
-                SlaDeadline = now.AddHours(-5).AddMinutes(240)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = software.Id, RequesterId = requester.Id,
-                Title = "Need access to design software license",
-                Description = "Requesting a license seat for Figma for the new design hire.",
-                Status = "Waiting", Priority = "Low", AssignedAgentId = itAgent.Id, CreatedAt = now.AddDays(-1),
-                SlaDeadline = now.AddDays(-1).AddMinutes(1440)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = network.Id, RequesterId = requester.Id,
-                Title = "VPN connection failing for remote work",
-                Description = "Getting a timeout error when trying to connect to the VPN from home.",
-                Status = "InProgress", Priority = "Critical", AssignedAgentId = itAgent.Id,
-                CreatedAt = now.AddMinutes(-50),
-                SlaDeadline = now.AddMinutes(-50).AddMinutes(60), IsEscalated = true
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = hardware.Id, RequesterId = requester.Id,
-                Title = "Monitor flickering",
-                Description = "External monitor flickers intermittently, replaced cable already.",
-                Status = "Resolved", Priority = "Medium", AssignedAgentId = itAgent.Id, CreatedAt = now.AddDays(-3),
-                SlaDeadline = now.AddDays(-3).AddMinutes(480), ResolvedAt = now.AddDays(-2)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = maintenance.Id, RequesterId = requester.Id,
-                Title = "AC not working in conference room B",
-                Description = "Room is uncomfortably warm, AC unit seems unresponsive.",
-                Status = "Open", Priority = "Medium", CreatedAt = now.AddHours(-3),
-                SlaDeadline = now.AddHours(-3).AddMinutes(480)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = supplies.Id, RequesterId = requester.Id,
-                Title = "Out of coffee in the break room",
-                Description = "Coffee supply ran out, could use a restock soon.",
-                Status = "Assigned", Priority = "Low", AssignedAgentId = facAgent.Id, CreatedAt = now.AddHours(-6),
-                SlaDeadline = now.AddHours(-6).AddMinutes(1440)
-            },
-            new()
-            {
-                OrganizationId = org.Id, CategoryId = maintenance.Id, RequesterId = requester.Id,
-                Title = "Leaking pipe under kitchen sink",
-                Description = "Noticed water pooling under the break room sink this morning.",
-                Status = "Resolved", Priority = "High", AssignedAgentId = facAgent.Id, CreatedAt = now.AddDays(-4),
-                SlaDeadline = now.AddDays(-4).AddMinutes(240), ResolvedAt = now.AddDays(-3)
-            }
+            ["wifi"] = "WiFi keeps dropping every few minutes on the 3rd floor.",
+            ["laptop"] = "Pressed power button multiple times, no response, fully charged.",
+            ["license"] = "Requesting a license seat for Figma for the new design hire.",
+            ["vpn"] = "Getting a timeout error when trying to connect to the VPN from home.",
+            ["monitor"] = "External monitor flickers intermittently, replaced cable already.",
+            ["ac"] = "Room is uncomfortably warm, AC unit seems unresponsive.",
+            ["coffee"] = "Coffee supply ran out, could use a restock soon.",
+            ["pipe"] = "Noticed water pooling under the break room sink this morning."
         };
+
+        var tickets = new List<Ticket>();
+        foreach (var data in ticketData)
+        {
+            var timing = DemoTicketTimings.First(t => t.DemoKey == data.DemoKey);
+            var ticket = new Ticket
+            {
+                OrganizationId = org.Id,
+                CategoryId = data.CategoryId,
+                RequesterId = requester.Id,
+                DemoKey = data.DemoKey,
+                Title = data.Title,
+                Description = descriptions[data.DemoKey],
+                Status = data.Status,
+                Priority = data.Priority,
+                AssignedAgentId = data.AgentId,
+                IsEscalated = data.IsEscalated
+            };
+            ApplyTiming(ticket, timing, now);
+            tickets.Add(ticket);
+        }
 
         context.Tickets.AddRange(tickets);
         context.SaveChanges();

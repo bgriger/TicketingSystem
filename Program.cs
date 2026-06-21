@@ -35,6 +35,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddHostedService<SlaEscalationService>();
+builder.Services.AddHostedService<DemoTicketRefreshService>();
 
 
 builder.Services.AddAuthorizationBuilder()
