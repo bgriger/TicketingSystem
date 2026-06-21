@@ -7,14 +7,7 @@ public static class DbSeeder
 {
     public static void Seed(AppDbContext context, AuthService authService)
     {
-        if (!context.DemoSessions.Any())
-        {
-            context.DemoSessions.Add(new DemoSession { IsActive = false, ExpiresAt = null });
-            context.SaveChanges();
-        }
-
         if (context.Organizations.Any()) return;
-
         SeedData(context, authService);
     }
 
@@ -34,7 +27,7 @@ public static class DbSeeder
 
     private static void SeedData(AppDbContext context, AuthService authService)
     {
-        var org = new Organization { Name = "Acme Corp" };
+        var org = new Organization { Name = "Acme Corp", IsDemo = true };
         context.Organizations.Add(org);
         context.SaveChanges();
 
@@ -72,7 +65,7 @@ public static class DbSeeder
             Email = "admin@acme.com",
             PasswordHash = authService.HashPassword("TempPassword123!"),
             Role = "Admin",
-            MustChangePassword = true,
+            MustChangePassword = false,
             IsSuperAdmin = true
         };
 

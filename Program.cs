@@ -35,7 +35,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddHostedService<SlaEscalationService>();
-builder.Services.AddHostedService<DemoSessionResetService>();
+
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CanAccessTicket", policy =>
@@ -72,6 +72,7 @@ app.UseCors("AllowAngular");
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<TicketingSystem.Middleware.SecurityStampValidationMiddleware>();
+app.UseMiddleware<TicketingSystem.Middleware.DemoWriteBlockMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

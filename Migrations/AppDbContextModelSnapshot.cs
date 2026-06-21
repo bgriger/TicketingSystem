@@ -56,25 +56,6 @@ namespace TicketingSystem.Migrations
                     b.ToTable("Categories");
                 });
 
-            modelBuilder.Entity("TicketingSystem.Models.DemoSession", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("DemoSessions");
-                });
-
             modelBuilder.Entity("TicketingSystem.Models.Organization", b =>
                 {
                     b.Property<int>("Id")
@@ -85,6 +66,9 @@ namespace TicketingSystem.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDemo")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
