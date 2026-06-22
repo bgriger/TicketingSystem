@@ -37,15 +37,16 @@ public class SlaEscalationService : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        var now = DateTime.UtcNow;
+
+        // Escalate: active tickets past their deadline, not yet flagged
         var breachedTickets = await context.Tickets
             .Where(t => !t.IsEscalated
                         && t.SlaDeadline != null
-                        && t.SlaDeadline < DateTime.UtcNow
+                        && t.SlaDeadline < now
                         && t.Status != "Resolved"
                         && t.Status != "Closed")
             .ToListAsync();
-
-        if (breachedTickets.Count == 0) return;
 
         foreach (var ticket in breachedTickets)
         {
@@ -53,7 +54,23 @@ public class SlaEscalationService : BackgroundService
             _logger.LogWarning("Ticket {TicketId} has breached its SLA deadline", ticket.Id);
         }
 
-        await context.SaveChangesAsync();
-        _logger.LogInformation("Escalated {Count} tickets", breachedTickets.Count);
+        // De-escalate: flagged tickets whose deadline is now in the future
+        // (e.g. priority changed, or demo refresh re-anchored the deadline)
+        var recoveredTickets = await context.Tickets
+            .Where(t => t.IsEscalated
+                        && t.SlaDeadline != null
+                        && t.SlaDeadline >= now
+                        && t.Status != "Resolved"
+                        && t.Status != "Closed")
+            .ToListAsync();
+
+        foreach (var ticket in recoveredTickets)
+        {
+            ticket.IsEscalated = false;
+            _logger.LogInformation("Ticket {TicketId} is back within SLA, de-escalated", ticket.Id);
+        }
+
+        if (breachedTickets.Count > 0 || recoveredTickets.Count > 0)
+            await context.SaveChangesAsync();
     }
 }
