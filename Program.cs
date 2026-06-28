@@ -70,7 +70,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors("AllowAngular");
-app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<TicketingSystem.Middleware.SecurityStampValidationMiddleware>();
 app.UseMiddleware<TicketingSystem.Middleware.DemoWriteBlockMiddleware>();
