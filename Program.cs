@@ -66,6 +66,7 @@ using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+    context.Database.Migrate();
     DbSeeder.Seed(context, authService);
 }
 
